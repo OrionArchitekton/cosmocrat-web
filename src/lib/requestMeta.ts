@@ -31,11 +31,18 @@ export function isProductionDeployment(): boolean {
   return false;
 }
 
+const MIN_PRODUCTION_SALT_LENGTH = 16;
+
 export function resolveIpHashSalt(): string {
   const configured = process.env.IP_HASH_SALT?.trim();
   if (configured) {
     if (INSECURE_SALT_PLACEHOLDERS.has(configured.toLowerCase())) {
       throw new Error('IP_HASH_SALT must not use a placeholder value.');
+    }
+    if (isProductionDeployment() && configured.length < MIN_PRODUCTION_SALT_LENGTH) {
+      throw new Error(
+        `IP_HASH_SALT must be at least ${MIN_PRODUCTION_SALT_LENGTH} characters in production.`
+      );
     }
     return configured;
   }

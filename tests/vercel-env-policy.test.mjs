@@ -72,6 +72,21 @@ test('vercel-env-allowed-keys.json strictly bounds all runtime and build env var
     for (const match of content.matchAll(/process\.env\.([A-Z0-9_]+)/g)) {
       discoveredEnvKeys.add(match[1]);
     }
+    for (const match of content.matchAll(/process\.env\[(['"])([A-Z0-9_]+)\1\]/g)) {
+      discoveredEnvKeys.add(match[2]);
+    }
+    for (const match of content.matchAll(/process\.env\[([^'"\]]+)\]/g)) {
+      assert.fail(`Dynamic process.env[${match[1]}] access in ${file} bypasses static allowlist checks`);
+    }
+    for (const match of content.matchAll(/\{([^}]+)\}\s*=\s*process\.env\b/g)) {
+      for (const part of match[1].split(',')) {
+        const key = part.trim().split(':')[0].trim();
+        if (key) {
+          assert.match(key, /^[A-Z0-9_]+$/, `Unsupported destructured process.env key '${key}' in ${file}`);
+          discoveredEnvKeys.add(key);
+        }
+      }
+    }
   }
 
   for (const key of discoveredEnvKeys) {
@@ -79,6 +94,16 @@ test('vercel-env-allowed-keys.json strictly bounds all runtime and build env var
       allowedSet.has(key),
       `Unregistered process.env.${key} must be added to vercel-env-allowed-keys.json`
     );
+  }
+
+  const legacyExampleKeys = new Set(['SITE_STAGE', 'DOCS_URL']);
+  for (const key of [...allowlist.required_production, ...allowlist.optional_runtime]) {
+    if (!legacyExampleKeys.has(key)) {
+      assert.ok(
+        discoveredEnvKeys.has(key),
+        `Allowlisted key ${key} is no longer referenced in src/ or next.config.js`
+      );
+    }
   }
 
   const envExample = readFileSync(join(ROOT, '.env.example'), 'utf8');
@@ -91,5 +116,13 @@ test('vercel-env-allowed-keys.json strictly bounds all runtime and build env var
   }
 
   const dopplerYaml = readFileSync(join(ROOT, 'doppler.yaml'), 'utf8');
-  assert.match(dopplerYaml, /^\s*project:\s*cosmocrat-web\s*$/m);
+  const projectLines = dopplerYaml
+    .split(/\r?\n/)
+    .map((line) => line.match(/^\s*project:\s*(\S+)\s*$/))
+    .filter(Boolean)
+    .map((m) => m[1]);
+  assert.ok(projectLines.length >= 1, 'doppler.yaml must declare project: cosmocrat-web');
+  for (const project of projectLines) {
+    assert.equal(project, 'cosmocrat-web', `Unexpected Doppler project '${project}' in doppler.yaml`);
+  }
 });

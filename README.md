@@ -53,7 +53,7 @@ This repo is the public web surface only.
 
 ### Requirements
 
-- Node.js 20.9 or later within the Node 20 release line (selected by `.nvmrc` for CI parity)
+- Node.js 24.5 or later within the Node 24 release line (selected by `.nvmrc` for CI and Vercel parity)
 - npm
 - Doppler CLI (or a local `.env` for the fallback path)
 - Supabase project + Resend API key for the waitlist flow
@@ -95,7 +95,7 @@ npm run start       # next start
 npm run lint        # next lint (ESLint)
 npm run typecheck   # tsc --noEmit
 npm run format      # prettier --write .
-bash scripts/verify.sh   # install + lint + typecheck + best-effort build (nightly entrypoint)
+bash scripts/verify.sh   # fail-closed install + typecheck + lint + test + build + size
 ```
 
 ---
@@ -115,7 +115,7 @@ Doppler is the source of truth in production. `.env` files are a local fallback 
 | `RESEND_FROM_EMAIL` | waitlist | Verified sender (falls back to `CONTACT_EMAIL`). |
 | `RESEND_REPLY_TO` | optional | Reply-to address (falls back to `CONTACT_EMAIL`). |
 | `WAITLIST_NOTIFY_EMAIL` | optional | Internal notification target for new requests. |
-| `IP_HASH_SALT` | waitlist | Salt for hashing submitter IPs (privacy). |
+| `IP_HASH_SALT` | production waitlist (mandatory) | Salt for hashing submitter IPs (privacy). Must be >=16 non-placeholder chars in production (`POST /api/waitlist` fails closed with HTTP 500 otherwise). |
 | `COSMOCRAT_INGEST_URL` | optional | Base URL of the Cosmocrat ingest API for Hub lead forwarding (see Integrations). |
 | `COSMOCRAT_INGEST_TOKEN` | optional | Bearer token for the ingest forward. |
 | `SITE_STAGE` | optional | Legacy stage flag. Non-authoritative for SEO/indexing decisions. |
@@ -280,9 +280,9 @@ Pre-deploy checklist:
 
 ## CI / verification
 
-- `.github/workflows/ci.yml` runs typecheck, lint, and build on every PR and on push to `main` (Node 20, `SITE_ENV=staging`).
+- `.github/workflows/ci.yml` runs typecheck, lint, `npm test`, `npm run build`, `npm run size`, HTTP tests, and browser suites on every PR and on push to `main` (Node 24, `SITE_ENV=staging`).
 - `gitleaks-scan.yml` and `required-checks-fail-closed.yml` gate the repo.
-- `scripts/verify.sh` (and `scripts/verify.ps1`) run install + lint + typecheck + best-effort build locally.
+- `scripts/verify.sh` and `scripts/verify.ps1` run fail-closed install + typecheck + lint + `npm test` + `npm run build` + `npm run size` locally.
 
 After deploy:
 

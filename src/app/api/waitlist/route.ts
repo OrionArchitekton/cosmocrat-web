@@ -47,7 +47,11 @@ export async function POST(req: Request) {
     assertIpHashConfig();
     ip_hash = hashIp(ip);
     sb = supabaseAdmin();
-  } catch {
+  } catch (err) {
+    console.error(
+      '[waitlist] Configuration error:',
+      err instanceof Error ? err.message : 'unknown'
+    );
     return NextResponse.json(
       { ok: false, error: 'Server configuration error' },
       { status: 500 }
@@ -97,7 +101,7 @@ export async function POST(req: Request) {
     const ingestToken = process.env.COSMOCRAT_INGEST_TOKEN?.trim();
     if (ingestUrl && ingestToken) {
       try {
-        await fetch(`${ingestUrl}/api/tenants/cosmocrat/leads`, {
+        const res = await fetch(`${ingestUrl}/api/tenants/cosmocrat/leads`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -124,8 +128,15 @@ export async function POST(req: Request) {
             },
           }),
         });
-      } catch {
-        // Ingest forward failed; do not degrade waitlist signup
+        if (!res.ok) {
+          console.error('[waitlist] Hub ingest forward rejected:', res.status);
+        }
+      } catch (err) {
+        // Ingest forward failed; log diagnostics without degrading waitlist signup
+        console.error(
+          '[waitlist] Hub ingest forward error:',
+          err instanceof Error ? err.message : 'unknown'
+        );
       }
     }
   }

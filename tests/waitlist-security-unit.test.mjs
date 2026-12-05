@@ -4,12 +4,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
 const repoRequire = createRequire(new URL('../package.json', import.meta.url));
-const repoRoot = new URL('..', import.meta.url).pathname;
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const outDir = mkdtempSync(join(tmpdir(), 'cosmocrat-sec-unit-'));
 
 for (const name of ['requestMeta', 'waitlist']) {
@@ -58,10 +59,11 @@ function withEnv(overrides, fn) {
   }
 }
 
-test('hashIp fails closed in production when IP_HASH_SALT is missing or placeholder', () => {
+test('hashIp fails closed in production when IP_HASH_SALT is missing, short, or placeholder', () => {
   for (const envCase of [
     { SITE_ENV: 'production', VERCEL_ENV: 'production', IP_HASH_SALT: undefined },
     { SITE_ENV: 'production', VERCEL_ENV: 'production', IP_HASH_SALT: '   ' },
+    { SITE_ENV: 'production', VERCEL_ENV: 'production', IP_HASH_SALT: 'short-salt-123' },
     { SITE_ENV: 'production', VERCEL_ENV: 'production', IP_HASH_SALT: 'change-me' },
     { SITE_ENV: 'staging', VERCEL_ENV: 'production', IP_HASH_SALT: undefined },
     { SITE_ENV: 'development', VERCEL_ENV: 'development', IP_HASH_SALT: 'change-me' },

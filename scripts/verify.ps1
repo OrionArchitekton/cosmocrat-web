@@ -47,18 +47,28 @@ if (-not $npmCmd) { $npmCmd = "npm" }
 Write-Host "npm:" $npmCmd
 Invoke-Native $npmCmd "--version"
 
-# Install dependencies
-Invoke-NativeRetry $npmCmd @("install","--no-audit","--no-fund")
+if (-not $env:SITE_ENV) {
+  $env:SITE_ENV = "staging"
+}
+if ($env:SITE_ENV -ne "production" -and -not $env:NEXT_PUBLIC_SITE_URL) {
+  $env:NEXT_PUBLIC_SITE_URL = "http://127.0.0.1:3000"
+}
 
-# Lint
-Invoke-Native $npmCmd "run" "-s" "lint"
+# Install dependencies
+Invoke-NativeRetry $npmCmd @("ci","--no-audit","--no-fund")
 
 # Typecheck
 Invoke-Native $npmCmd "run" "-s" "typecheck"
 
-# Build (best-effort on Windows)
-& $npmCmd "run" "-s" "build"
-if ($LASTEXITCODE -ne 0) {
-  Write-Warning "Build failed on Windows (exit $LASTEXITCODE); ignoring for nightly verification."
-}
+# Lint
+Invoke-Native $npmCmd "run" "-s" "lint"
+
+# Unit & policy tests
+Invoke-Native $npmCmd "test"
+
+# Build (fail-closed)
+Invoke-Native $npmCmd "run" "-s" "build"
+
+# Bundle size budgets
+Invoke-Native $npmCmd "run" "-s" "size"
 
