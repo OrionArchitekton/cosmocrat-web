@@ -7,10 +7,14 @@ cd "$ROOT_DIR"
 # Deterministic verification entrypoint for the nightly runner.
 # Cosmocrat Web - Next.js application
 
-npm install --no-audit --no-fund
-npm run lint
+export SITE_ENV="${SITE_ENV:-staging}"
+if [ "$SITE_ENV" != "production" ] && [ -z "${NEXT_PUBLIC_SITE_URL:-}" ]; then
+  export NEXT_PUBLIC_SITE_URL="http://127.0.0.1:3000"
+fi
+
+npm ci --no-audit --no-fund
 npm run typecheck
-
-# Build is best-effort (may fail on Windows CI)
-npm run build || echo "[WARN] Build failed but continuing (nightly mode)"
-
+npm run lint
+npm test
+npm run build
+npm run size

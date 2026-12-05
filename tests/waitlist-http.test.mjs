@@ -148,6 +148,83 @@ test('built intake preserves validation, storage and honest mail acknowledgement
   response = await submit({ ...input, email: 'another@example.invalid' });
   assert.equal(response.status, 200, 'Mail refusal must not undo the stored signup');
   assert.deepEqual(await response.json(), { ok: true, duplicate: false, emailSent: false });
-  assert.equal(rows.length, 3);
-  assert.equal(emails.length, 4);
+    assert.equal(rows.length, 3);
+    assert.equal(emails.length, 4);
+
+    response = await submit({ email: 'ws@example.invalid', company: '   ', role: 'Tester' });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { ok: false, error: 'Invalid input' });
+    response = await submit({ email: 'ws2@example.invalid', company: 'Synthetic', role: '\t  \n' });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { ok: false, error: 'Invalid input' });
+    assert.equal(rows.length, 3, 'Whitespace-only company/role must not reach storage');
+  });
+
+test('waitlist fails closed in production when IP_HASH_SALT is missing or placeholder', { timeout: 30000 }, async (t) => {
+  let inserts = 0;
+  const database = createServer(async (req, res) => {
+    inserts += 1;
+    res.statusCode = 201;
+    res.end('null');
+  });
+  database.listen(0, '127.0.0.1');
+  await once(database, 'listening');
+  t.after(() => new Promise((resolve) => database.close(resolve)));
+
+  const { submit, logs } = await startIntake(t, {
+    SITE_ENV: 'production',
+    VERCEL_ENV: 'production',
+    NEXT_PUBLIC_SITE_URL: 'https://www.cosmocrat.ai',
+    SUPABASE_URL: `http://127.0.0.1:${database.address().port}`,
+    SUPABASE_SERVICE_ROLE_KEY: 'synthetic-test-value-never-a-real-credential',
+    IP_HASH_SALT: '',
+  });
+  const response = await submit({
+    email: 'missing-salt@example.invalid',
+    company: 'Synthetic',
+    role: 'Tester',
+  });
+  assert.equal(response.status, 500, logs());
+  assert.equal(inserts, 0, 'Missing IP_HASH_SALT in production must fail before DB insert');
+});
+
+test('waitlist bounds COSMOCRAT_INGEST_URL fetch timeout so stalled ingest cannot block signup', { timeout: 30000 }, async (t) => {
+  const database = createServer(async (req, res) => {
+    for await (const _chunk of req) { /* drain */ }
+    res.setHeader('content-type', 'application/json');
+    res.statusCode = 201;
+    res.end('null');
+  });
+  database.listen(0, '127.0.0.1');
+  await once(database, 'listening');
+  t.after(() => new Promise((resolve) => database.close(resolve)));
+
+  const openSockets = new Set();
+  const stalledIngest = createServer((_req, res) => {
+    openSockets.add(res);
+    res.on('close', () => openSockets.delete(res));
+  });
+  stalledIngest.listen(0, '127.0.0.1');
+  await once(stalledIngest, 'listening');
+  t.after(() => {
+    for (const res of openSockets) res.destroy();
+    return new Promise((resolve) => stalledIngest.close(resolve));
+  });
+
+  const { submit, logs } = await startIntake(t, {
+    SUPABASE_URL: `http://127.0.0.1:${database.address().port}`,
+    SUPABASE_SERVICE_ROLE_KEY: 'synthetic-test-value-never-a-real-credential',
+    COSMOCRAT_INGEST_URL: `http://127.0.0.1:${stalledIngest.address().port}`,
+    COSMOCRAT_INGEST_TOKEN: 'synthetic-ingest-token',
+  });
+  const startedAt = Date.now();
+  const response = await submit({
+    email: 'bounded-ingest@example.invalid',
+    company: 'Synthetic',
+    role: 'Tester',
+  });
+  const elapsedMs = Date.now() - startedAt;
+  assert.equal(response.status, 200, logs());
+  assert.deepEqual(await response.json(), { ok: true, duplicate: false, emailSent: false });
+  assert.ok(elapsedMs < 10000, `Expected bounded ingest timeout <10000ms, got ${elapsedMs}ms`);
 });

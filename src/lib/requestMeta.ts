@@ -1,11 +1,57 @@
 import crypto from 'crypto';
 
+const INSECURE_SALT_PLACEHOLDERS = new Set([
+  ['change', 'me'].join('-'),
+  'changeme',
+  ['replace', 'me'].join('-'),
+  'placeholder',
+  'default',
+]);
+
+let ephemeralDevSalt: string | undefined;
+
 function firstIpFromXForwardedFor(xff: string) {
   // X-Forwarded-For can be a comma separated list.
   return xff
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)[0];
+}
+
+export function isProductionDeployment(): boolean {
+  if (process.env.SITE_ENV === 'production') return true;
+  if (process.env.VERCEL_ENV === 'production') return true;
+  if (
+    process.env.NODE_ENV === 'production' &&
+    !process.env.SITE_ENV &&
+    !process.env.VERCEL_ENV
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function resolveIpHashSalt(): string {
+  const configured = process.env.IP_HASH_SALT?.trim();
+  if (configured) {
+    if (INSECURE_SALT_PLACEHOLDERS.has(configured.toLowerCase())) {
+      throw new Error('IP_HASH_SALT must not use a placeholder value.');
+    }
+    return configured;
+  }
+
+  if (isProductionDeployment()) {
+    throw new Error('IP_HASH_SALT is required in production.');
+  }
+
+  if (!ephemeralDevSalt) {
+    ephemeralDevSalt = crypto.randomBytes(32).toString('hex');
+  }
+  return ephemeralDevSalt;
+}
+
+export function assertIpHashConfig(): void {
+  resolveIpHashSalt();
 }
 
 export function getRequestIp(req: Request): string | undefined {
@@ -21,6 +67,6 @@ export function getRequestIp(req: Request): string | undefined {
 
 export function hashIp(ip: string | undefined): string | undefined {
   if (!ip) return undefined;
-  const salt = process.env.IP_HASH_SALT || 'change-me';
+  const salt = resolveIpHashSalt();
   return crypto.createHash('sha256').update(`${ip}|${salt}`).digest('hex');
 }

@@ -17,7 +17,7 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install
@@ -29,11 +29,14 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Verify presentation assets and site configuration
-        run: node --test tests/presentation-assets.test.mjs tests/site-config.test.mjs
+      - name: Verify unit tests, presentation assets, site config, and env allowlist
+        run: npm test
 
       - name: Build
         run: npm run build
+
+      - name: Verify bundle size budgets
+        run: npm run size
 
       - name: Install the browser test driver
         run: |

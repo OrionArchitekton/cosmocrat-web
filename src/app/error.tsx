@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { Home, RefreshCw, AlertTriangle, Bug } from 'lucide-react';
+import EmailLink from '@/components/v1/EmailLink';
 
 export default function Error({
   error,
@@ -53,9 +54,7 @@ export default function Error({
         <div className="mt-8 border-t border-[#233047] pt-5">
           <p className="m-0 text-xs text-[#94a3b8]">
             If this persists, contact{' '}
-            <a href="mailto:support@cosmocrat.ai" className="text-[#f0b66a] hover:underline">
-              support@cosmocrat.ai
-            </a>
+            <EmailLink user="support" domain="cosmocrat.ai" className="text-[#f0b66a] hover:underline" />
             .
           </p>
         </div>

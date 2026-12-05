@@ -120,6 +120,9 @@ commands = [
     ['wait', '--fn', '!!document.querySelector("video") && document.querySelector("video").currentTime > .2'],
     check('document.querySelector("video").videoHeight === 1440', 'Portrait media plays on explicit request'),
     check('document.documentElement.scrollWidth <= innerWidth', '320px welcome has no overflow'),
+    ['open', url + '/contact'],
+    ['wait', 'a[href="mailto:contact@cosmocrat.ai"]'],
+    check('document.querySelector("a[href=\\"mailto:contact@cosmocrat.ai\\"]").textContent.includes("contact@cosmocrat.ai")', 'Contact email hydrates cleanly without React #418'),
     ['errors'],
 ]
 try:

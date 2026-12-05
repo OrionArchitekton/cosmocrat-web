@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { getRequestIp, hashIp } from '@/lib/requestMeta';
+import { assertIpHashConfig, getRequestIp, hashIp } from '@/lib/requestMeta';
 import {
   normalizeEmail,
   normalizeOptionalString,
@@ -9,6 +9,8 @@ import {
 import { resendClient, resendFrom, resendReplyTo } from '@/lib/resendClient';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { escapeHtml, waitlistConfirmationEmail } from '@/lib/waitlistEmail';
+
+const INGEST_TIMEOUT_MS = 5000;
 
 export async function POST(req: Request) {
   let payload: unknown;
@@ -39,7 +41,18 @@ export async function POST(req: Request) {
   const first_run = normalizeOptionalString(input.first_run);
 
   const ip = getRequestIp(req);
-  const ip_hash = hashIp(ip);
+  let ip_hash: string | undefined;
+  let sb: ReturnType<typeof supabaseAdmin>;
+  try {
+    assertIpHashConfig();
+    ip_hash = hashIp(ip);
+    sb = supabaseAdmin();
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: 'Server configuration error' },
+      { status: 500 }
+    );
+  }
   const user_agent = req.headers.get('user-agent') || undefined;
 
   const row = {
@@ -62,8 +75,6 @@ export async function POST(req: Request) {
     ip_hash
   };
 
-  const sb = supabaseAdmin();
-
   let duplicate = false;
   const { error } = await sb.from('waitlist_signups').insert(row as any);
   if (error) {
@@ -82,8 +93,8 @@ export async function POST(req: Request) {
   // This triggers cross_write_to_ilca() which makes the lead visible in Hub
   // SAFETY: ingest failure must NEVER degrade waitlist signup
   if (!duplicate) {
-    const ingestUrl = process.env.COSMOCRAT_INGEST_URL;
-    const ingestToken = process.env.COSMOCRAT_INGEST_TOKEN;
+    const ingestUrl = process.env.COSMOCRAT_INGEST_URL?.trim().replace(/\/+$/, '');
+    const ingestToken = process.env.COSMOCRAT_INGEST_TOKEN?.trim();
     if (ingestUrl && ingestToken) {
       try {
         await fetch(`${ingestUrl}/api/tenants/cosmocrat/leads`, {
@@ -92,6 +103,7 @@ export async function POST(req: Request) {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${ingestToken}`,
           },
+          signal: AbortSignal.timeout(INGEST_TIMEOUT_MS),
           body: JSON.stringify({
             type: 'waitlist',
             source: 'cosmocrat-web',

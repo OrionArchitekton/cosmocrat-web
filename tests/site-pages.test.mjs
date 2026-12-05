@@ -134,7 +134,17 @@ test('governance URLs remain architectural references and legal and intake pages
     );
   }
   for (const path of ['/privacy', '/terms', '/contact', '/waitlist']) {
-    assert.equal((await fetch(`${origin}${path}`)).status, 200, path);
+    const pageResponse = await fetch(`${origin}${path}`);
+    assert.equal(pageResponse.status, 200, path);
+    if (path !== '/terms') {
+      const pageHtml = await pageResponse.text();
+      assert.doesNotMatch(
+        pageHtml,
+        /href="mailto:/i,
+        `${path} must defer mailto rendering post-hydration so Cloudflare Scrape Shield does not cause React #418`
+      );
+      assert.match(visibleText(pageHtml), /contact \[at\] cosmocrat\.ai/, path);
+    }
   }
 });
 

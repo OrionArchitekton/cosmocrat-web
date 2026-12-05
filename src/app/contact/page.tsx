@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, Mail, MessageSquare } from 'lucide-react';
+import EmailLink from '@/components/v1/EmailLink';
 import { generatePageMetadata } from '@/lib/metadata';
 
 export const metadata = generatePageMetadata({
@@ -54,9 +55,10 @@ export default function ContactPage() {
               </p>
             </div>
             <div>
-              <a href="mailto:contact@cosmocrat.ai" className="button button-outline">
-                contact@cosmocrat.ai <ArrowRight size={15} aria-hidden="true" />
-              </a>
+              <EmailLink user="contact" domain="cosmocrat.ai" className="button button-outline">
+                {' '}
+                <ArrowRight size={15} aria-hidden="true" />
+              </EmailLink>
             </div>
           </div>
         </div>

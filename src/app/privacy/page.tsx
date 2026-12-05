@@ -1,4 +1,5 @@
 import { Lock } from 'lucide-react';
+import EmailLink from '@/components/v1/EmailLink';
 import { generatePageMetadata } from '@/lib/metadata';
 
 export const metadata = generatePageMetadata({
@@ -122,9 +123,7 @@ export default function PrivacyPage() {
         <div className="pt-8 border-t border-[#233047]">
           <p className="text-sm text-[#94a3b8]">
             Questions about data handling or privacy can be directed to{' '}
-            <a href="mailto:contact@cosmocrat.ai" className="text-[#f0b66a] hover:underline">
-              contact@cosmocrat.ai
-            </a>
+            <EmailLink user="contact" domain="cosmocrat.ai" className="text-[#f0b66a] hover:underline" />
             .
           </p>
         </div>
